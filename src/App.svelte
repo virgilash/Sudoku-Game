@@ -1,8 +1,9 @@
-﻿<script lang="ts">
+<script lang="ts">
   import SudokuGrid from './lib/components/SudokuGrid.svelte';
   import ControlPanel from './lib/components/ControlPanel.svelte';
 
   type CellPosition = { row: number; col: number };
+  type InputMode = 'solution' | 'candidate';
 
   let selectedCell: CellPosition | null = null;
 
@@ -22,7 +23,13 @@
     return puzzle.map((row) => [...row]);
   }
 
+  function createEmptyCandidates() {
+    return initialPuzzle.map((row) => row.map(() => [] as number[]));
+  }
+
   let grid: number[][] = clonePuzzle(initialPuzzle);
+  let candidates = createEmptyCandidates();
+  let inputMode: InputMode = 'solution';
 
   function handleCellSelect(event: CustomEvent<CellPosition>) {
     selectedCell = event.detail;
@@ -34,21 +41,50 @@
     const value = event.detail;
     const { row, col } = selectedCell;
 
-    grid = grid.map((rowValues, rIndex) =>
-      rowValues.map((cell, cIndex) => (rIndex === row && cIndex === col ? value : cell))
-    );
+    if (inputMode === 'solution') {
+      grid = grid.map((rowValues, rIndex) =>
+        rowValues.map((cell, cIndex) => (rIndex === row && cIndex === col ? value : cell))
+      );
+      candidates = candidates.map((rowValues, rIndex) =>
+        rowValues.map((cellCandidates, cIndex) => (rIndex === row && cIndex === col ? [] : cellCandidates))
+      );
+    } else {
+      candidates = candidates.map((rowValues, rIndex) =>
+        rowValues.map((cellCandidates, cIndex) => {
+          if (rIndex !== row || cIndex !== col) return cellCandidates;
+
+          const exists = cellCandidates.includes(value);
+          if (exists) {
+            return cellCandidates.filter((candidate) => candidate !== value);
+          }
+
+          return [...cellCandidates, value].sort((a, b) => a - b);
+        })
+      );
+    }
+  }
+
+  function handleModeChange(event: CustomEvent<InputMode>) {
+    inputMode = event.detail;
   }
 
   function resetPuzzle() {
     grid = clonePuzzle(initialPuzzle);
+    candidates = createEmptyCandidates();
     selectedCell = null;
+    inputMode = 'solution';
   }
 </script>
 
 <main>
   <h1>Sudoku</h1>
-  <SudokuGrid {grid} {selectedCell} on:selectCell={handleCellSelect} />
-  <ControlPanel on:numberInput={handleNumberInput} on:reset={resetPuzzle} />
+  <SudokuGrid {grid} {candidates} {selectedCell} on:selectCell={handleCellSelect} />
+  <ControlPanel
+    mode={inputMode}
+    on:numberInput={handleNumberInput}
+    on:modeChange={handleModeChange}
+    on:reset={resetPuzzle}
+  />
 </main>
 
 <style>
